@@ -461,8 +461,11 @@ class RequerimientoController {
         exit;
     }
 
-    public function exportarExcelProyectos() {
-        $reqModel       = new Requerimiento();
+    /**
+     * Prepara y ordena los datos de diagnóstico por proyectos y su detalle de tickets
+     * para reutilizarlos tanto en la exportación a Excel como en la vista PDF.
+     */
+    private function prepararDatosReporteProyectos(Requerimiento $reqModel): array {
         $proyectos      = $reqModel->obtenerKpiProyectos();
         $requerimientos = $reqModel->listarTodos();
 
@@ -473,6 +476,85 @@ class RequerimientoController {
             if ($activosB !== $activosA) return $activosB <=> $activosA;
             return ((int)($b['urgentes_activos'] ?? 0)) <=> ((int)($a['urgentes_activos'] ?? 0));
         });
+
+        $proyectosPreparados = [];
+        foreach ($proyectos as $p) {
+            $total      = (int)$p['total_tickets'];
+            $pendientes = (int)$p['pendientes'];
+            $enProceso  = (int)$p['en_proceso'];
+            $terminados = (int)$p['terminados'];
+            $urgentes   = (int)($p['urgentes_activos'] ?? 0);
+            $numTec     = (int)($p['total_miembros'] ?? 0);
+            $activos    = $pendientes + $enProceso;
+            $avance     = $total > 0 ? round(($terminados / $total) * 100, 1) . '%' : '0%';
+
+            if ($activos === 0) {
+                $diagnostico = 'AL DÍA / SIN PENDIENTES';
+                $colorFondo  = 'FFD1FAE5';
+                $nivel       = 'ok';
+            } elseif ($urgentes >= 2 || $pendientes >= 3 || ($activos > 0 && $numTec === 0)) {
+                $diagnostico = 'REQUIERE APOYO URGENTE';
+                $colorFondo  = 'FFFEE2E2';
+                $nivel       = 'urgente';
+            } elseif ($activos >= 2 || $urgentes === 1) {
+                $diagnostico = 'CARGA MEDIA / MONITOREAR';
+                $colorFondo  = 'FFFEF3C7';
+                $nivel       = 'medio';
+            } else {
+                $diagnostico = 'CARGA CONTROLADA';
+                $colorFondo  = 'FFE0E7FF';
+                $nivel       = 'controlado';
+            }
+
+            $proyectosPreparados[] = [
+                'id_proyecto'     => $p['id_proyecto'],
+                'nombre_proyecto' => $p['nombre_proyecto'],
+                'miembros_txt'    => !empty($p['miembros']) ? $p['miembros'] . " ({$numTec})" : 'Sin miembros asignados (0)',
+                'total'           => $total,
+                'pendientes'      => $pendientes,
+                'en_proceso'      => $enProceso,
+                'terminados'      => $terminados,
+                'urgentes'        => $urgentes,
+                'avance'          => $avance,
+                'diagnostico'     => $diagnostico,
+                'color_fondo'     => $colorFondo,
+                'nivel'           => $nivel,
+            ];
+        }
+
+        // Contabilizar tickets sin proyecto
+        $sinProy = ['total' => 0, 'pendiente' => 0, 'en proceso' => 0, 'terminado' => 0, 'urgentes' => 0];
+        foreach ($requerimientos as $r) {
+            if (empty($r['proyecto'])) {
+                $sinProy['total']++;
+                $est = strtolower($r['estado']);
+                if (isset($sinProy[$est])) $sinProy[$est]++;
+                if (in_array(strtolower($r['prioridad']), ['critica', 'alta'], true) && $est !== 'terminado') {
+                    $sinProy['urgentes']++;
+                }
+            }
+        }
+
+        usort($requerimientos, function ($a, $b) {
+            $pA = $a['proyecto'] ?? 'ZZZ_Sin Proyecto';
+            $pB = $b['proyecto'] ?? 'ZZZ_Sin Proyecto';
+            if ($pA !== $pB) return strcmp($pA, $pB);
+            return ((int)$b['id_requerimiento']) <=> ((int)$a['id_requerimiento']);
+        });
+
+        return [
+            'proyectos'      => $proyectosPreparados,
+            'sinProyecto'    => $sinProy,
+            'requerimientos' => $requerimientos,
+        ];
+    }
+
+    public function exportarExcelProyectos() {
+        $reqModel = new Requerimiento();
+        $datos    = $this->prepararDatosReporteProyectos($reqModel);
+        $proyectos      = $datos['proyectos'];
+        $sinProy        = $datos['sinProyecto'];
+        $requerimientos = $datos['requerimientos'];
 
         require_once __DIR__ . '/../vendor/autoload.php';
 
@@ -504,62 +586,25 @@ class RequerimientoController {
 
         $fila = 2;
         foreach ($proyectos as $p) {
-            $total      = (int)$p['total_tickets'];
-            $pendientes = (int)$p['pendientes'];
-            $enProceso  = (int)$p['en_proceso'];
-            $terminados = (int)$p['terminados'];
-            $urgentes   = (int)($p['urgentes_activos'] ?? 0);
-            $numTec     = (int)($p['total_miembros'] ?? 0);
-            $activos    = $pendientes + $enProceso;
-            $avance     = $total > 0 ? round(($terminados / $total) * 100, 1) . '%' : '0%';
-
-            if ($activos === 0) {
-                $diagnostico = 'AL DÍA / SIN PENDIENTES';
-                $colorFondo  = 'FFD1FAE5';
-            } elseif ($urgentes >= 2 || $pendientes >= 3 || ($activos > 0 && $numTec === 0)) {
-                $diagnostico = 'REQUIERE APOYO URGENTE';
-                $colorFondo  = 'FFFEE2E2';
-            } elseif ($activos >= 2 || $urgentes === 1) {
-                $diagnostico = 'CARGA MEDIA / MONITOREAR';
-                $colorFondo  = 'FFFEF3C7';
-            } else {
-                $diagnostico = 'CARGA CONTROLADA';
-                $colorFondo  = 'FFE0E7FF';
-            }
-
-            $miembrosTxt = !empty($p['miembros']) ? $p['miembros'] . " ({$numTec})" : 'Sin miembros asignados (0)';
-
             $sheet->setCellValue('A' . $fila, '#PR-' . $p['id_proyecto']);
             $sheet->setCellValue('B' . $fila, $p['nombre_proyecto']);
-            $sheet->setCellValue('C' . $fila, $miembrosTxt);
-            $sheet->setCellValue('D' . $fila, $total);
-            $sheet->setCellValue('E' . $fila, $pendientes);
-            $sheet->setCellValue('F' . $fila, $enProceso);
-            $sheet->setCellValue('G' . $fila, $terminados);
-            $sheet->setCellValue('H' . $fila, $urgentes);
-            $sheet->setCellValue('I' . $fila, $avance);
-            $sheet->setCellValue('J' . $fila, $diagnostico);
+            $sheet->setCellValue('C' . $fila, $p['miembros_txt']);
+            $sheet->setCellValue('D' . $fila, $p['total']);
+            $sheet->setCellValue('E' . $fila, $p['pendientes']);
+            $sheet->setCellValue('F' . $fila, $p['en_proceso']);
+            $sheet->setCellValue('G' . $fila, $p['terminados']);
+            $sheet->setCellValue('H' . $fila, $p['urgentes']);
+            $sheet->setCellValue('I' . $fila, $p['avance']);
+            $sheet->setCellValue('J' . $fila, $p['diagnostico']);
 
             $sheet->getStyle('J' . $fila)->getFont()->setBold(true);
             $sheet->getStyle('J' . $fila)->getFill()
                 ->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)
-                ->getStartColor()->setARGB($colorFondo);
+                ->getStartColor()->setARGB($p['color_fondo']);
 
             $fila++;
         }
 
-        // Contabilizar tickets sin proyecto
-        $sinProy = ['total' => 0, 'pendiente' => 0, 'en proceso' => 0, 'terminado' => 0, 'urgentes' => 0];
-        foreach ($requerimientos as $r) {
-            if (empty($r['proyecto'])) {
-                $sinProy['total']++;
-                $est = strtolower($r['estado']);
-                if (isset($sinProy[$est])) $sinProy[$est]++;
-                if (in_array(strtolower($r['prioridad']), ['critica', 'alta'], true) && $est !== 'terminado') {
-                    $sinProy['urgentes']++;
-                }
-            }
-        }
         if ($sinProy['total'] > 0) {
             $avanceSin = round(($sinProy['terminado'] / $sinProy['total']) * 100, 1) . '%';
             $sheet->setCellValue('A' . $fila, 'S/P');
@@ -602,13 +647,6 @@ class RequerimientoController {
             $sheetDetalle->getStyle($celda)->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setARGB('FF1E293B');
         }
 
-        usort($requerimientos, function ($a, $b) {
-            $pA = $a['proyecto'] ?? 'ZZZ_Sin Proyecto';
-            $pB = $b['proyecto'] ?? 'ZZZ_Sin Proyecto';
-            if ($pA !== $pB) return strcmp($pA, $pB);
-            return ((int)$b['id_requerimiento']) <=> ((int)$a['id_requerimiento']);
-        });
-
         $filaD = 2;
         foreach ($requerimientos as $req) {
             $fecha = isset($req['fecha_creacion']) ? date('d/m/Y H:i', strtotime($req['fecha_creacion'])) : 'N/A';
@@ -638,6 +676,28 @@ class RequerimientoController {
         $writer = \PhpOffice\PhpSpreadsheet\IOFactory::createWriter($spreadsheet, 'Xlsx');
         $writer->save('php://output');
         exit;
+    }
+
+    public function verPdfTickets() {
+        $reqModel       = new Requerimiento();
+        $requerimientos = $reqModel->listarTodos();
+        $estadisticas   = $reqModel->obtenerEstadisticasGlobales();
+        $generadoPor    = $_SESSION['usuario']['nombre'] ?? 'Administrador';
+        $fechaReporte   = date('d/m/Y H:i');
+
+        require_once __DIR__ . '/../view/reporte_pdf_tickets.php';
+    }
+
+    public function verPdfProyectos() {
+        $reqModel       = new Requerimiento();
+        $datos          = $this->prepararDatosReporteProyectos($reqModel);
+        $proyectos      = $datos['proyectos'];
+        $sinProy        = $datos['sinProyecto'];
+        $requerimientos = $datos['requerimientos'];
+        $generadoPor    = $_SESSION['usuario']['nombre'] ?? 'Administrador';
+        $fechaReporte   = date('d/m/Y H:i');
+
+        require_once __DIR__ . '/../view/reporte_pdf_proyectos.php';
     }
 
     public function eliminarTicket() {

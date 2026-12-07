@@ -48,9 +48,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const table = document.getElementById('ticketsTable');
     const rowCountDisplay = document.getElementById('rowCount');
     const sinResultadosTabla = document.getElementById('sinResultadosTabla');
-    const estadoSelect = filterInput
-        ? filterInput.closest('.flex-wrap')?.querySelector('select')
-        : null;
+    const estadoSelect = document.getElementById('filterEstado');
 
     document.addEventListener('keydown', (e) => {
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -82,7 +80,7 @@ document.addEventListener('DOMContentLoaded', () => {
         let estadoFiltro = '';
         if (estadoSelect) {
             const val = estadoSelect.value.toLowerCase().trim();
-            if (!val.includes('todos')) {
+            if (val && !val.includes('todos')) {
                 estadoFiltro = val;
             }
         }

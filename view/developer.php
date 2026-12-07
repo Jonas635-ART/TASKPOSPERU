@@ -188,9 +188,17 @@ $labelRol = $esAdmin ? 'Admin' : 'Developer';
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
                         Excel: Tickets General
                     </a>
+                    <a href="index.php?action=ver_pdf_tickets" target="_blank" class="inline-flex items-center gap-2 px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-lg shadow-sm transition">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+                        PDF: Tickets General
+                    </a>
                     <a href="index.php?action=exportar_excel_proyectos" class="inline-flex items-center gap-2 px-3.5 py-2 bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold rounded-lg shadow-sm transition" title="Ver qué proyecto requiere más ayuda">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
                         Excel: Carga por Proyectos
+                    </a>
+                    <a href="index.php?action=ver_pdf_proyectos" target="_blank" class="inline-flex items-center gap-2 px-3.5 py-2 bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold rounded-lg shadow-sm transition" title="Ver diagnóstico de proyectos en PDF">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+                        PDF: Carga por Proyectos
                     </a>
                 </div>
                 <?php endif; ?>
@@ -274,10 +282,16 @@ $labelRol = $esAdmin ? 'Admin' : 'Developer';
                             Ver todos los proyectos &rarr;
                         </a>
                     </div>
-                    <a href="index.php?action=exportar_excel_proyectos" class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-bold transition">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
-                        Exportar Excel por Proyectos
-                    </a>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <a href="index.php?action=exportar_excel_proyectos" class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-bold transition">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                            Exportar Excel por Proyectos
+                        </a>
+                        <a href="index.php?action=ver_pdf_proyectos" target="_blank" class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-bold transition">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+                            Ver PDF por Proyectos
+                        </a>
+                    </div>
                 </div>
 
                 <?php if (empty($proyectosKpi)): ?>
@@ -324,11 +338,11 @@ $labelRol = $esAdmin ? 'Admin' : 'Developer';
                             <svg class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
                             <input type="text" id="filterTable" placeholder="Buscar por ID, título..." class="w-full pl-8 pr-3 py-1.5 bg-white border border-slate-300 rounded-md text-xs focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 outline-none shadow-sm">
                         </div>
-                        <select class="w-full sm:w-auto py-1.5 px-3 bg-white border border-slate-300 rounded-md text-xs text-slate-600 shadow-sm outline-none focus:border-indigo-500 cursor-pointer">
-                            <option>Estado: Todos</option>
-                            <option>Pendiente</option>
-                            <option>En Proceso</option>
-                            <option>Terminado</option>
+                        <select id="filterEstado" class="w-full sm:w-auto py-1.5 px-3 bg-white border border-slate-300 rounded-md text-xs text-slate-600 shadow-sm outline-none focus:border-indigo-500 cursor-pointer">
+                            <option value="">Estado: Todos</option>
+                            <option value="pendiente">Pendiente</option>
+                            <option value="en proceso">En Proceso</option>
+                            <option value="terminado">Terminado</option>
                         </select>
                     </div>
                     <div class="text-xs text-slate-500 font-medium">

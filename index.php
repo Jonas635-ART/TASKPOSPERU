@@ -60,6 +60,8 @@ $rutas = [
     'eliminar_ticket'         => ['RequerimientoController', 'eliminarTicket',     TECNICOS],
     'exportar_excel'          => ['RequerimientoController', 'exportarExcel',          SOLO_ADMIN],
     'exportar_excel_proyectos'=> ['RequerimientoController', 'exportarExcelProyectos', SOLO_ADMIN],
+    'ver_pdf_tickets'         => ['RequerimientoController', 'verPdfTickets',          SOLO_ADMIN],
+    'ver_pdf_proyectos'       => ['RequerimientoController', 'verPdfProyectos',        SOLO_ADMIN],
 
     // Proyectos
     'proyectos'               => ['ProyectoController', 'index',    TECNICOS],
