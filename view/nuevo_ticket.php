@@ -24,6 +24,7 @@ $labelRol = $esAdmin ? 'Admin' : $usuario['correo'];
     <title>Nuevo Ticket | PosPerú PRO</title>
     <link rel="icon" type="image/jpeg" href="view/img/logo.jpg">
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <link rel="stylesheet" href="view/css/developer.css">
 </head>
 <body class="flex min-h-dvh lg:h-dvh lg:overflow-hidden text-slate-800 antialiased bg-slate-50">
@@ -192,8 +193,8 @@ $labelRol = $esAdmin ? 'Admin' : $usuario['correo'];
 
                     <div class="border-t border-slate-200 pt-4">
                         <label class="block text-sm font-bold text-slate-700 mb-2">Evidencias (Imágenes)</label>
-                        <p class="text-[10px] text-slate-500 mb-2">Puedes subir hasta un máximo de 3 imágenes (JPG, PNG).</p>
-                        <input type="file" name="evidencias[]" id="inputArchivos" multiple accept="image/*" onchange="validarLimite(this)"
+                        <p class="text-[10px] text-slate-500 mb-2">Puedes subir hasta un máximo de 3 imágenes (JPG, PNG, WEBP).</p>
+                        <input type="file" name="evidencias[]" id="inputArchivos" multiple accept="image/jpeg, image/png, image/webp" onchange="validarLimite(this)"
                                class="w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 transition cursor-pointer">
                     </div>
 
@@ -224,10 +225,52 @@ $labelRol = $esAdmin ? 'Admin' : $usuario['correo'];
                         contenedor.appendChild(input);
                     }
 
+                    function alertaImagenNuevoTicket(titulo, texto, icono) {
+                        if (typeof Swal === 'undefined') {
+                            alert(texto);
+                            return;
+                        }
+                        Swal.fire({
+                            title: titulo,
+                            text: texto,
+                            icon: icono || 'warning',
+                            width: '24rem',
+                            confirmButtonText: 'Entendido',
+                            buttonsStyling: false,
+                            heightAuto: false,
+                            customClass: {
+                                popup: 'rounded-2xl shadow-2xl border border-slate-100 bg-white p-4',
+                                title: 'text-lg font-black text-slate-800 mt-2',
+                                htmlContainer: 'text-sm text-slate-500 mt-2',
+                                actions: 'mt-5 w-full flex justify-center',
+                                confirmButton: 'bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-bold px-5 py-2.5 transition-colors shadow-sm'
+                            }
+                        });
+                    }
+
                     function validarLimite(input) {
-                        if (input.files.length > 3) {
-                            alert("Solo puedes subir un máximo de 3 imágenes por requerimiento.");
+                        const files = Array.from(input.files || []);
+                        if (files.length > 3) {
+                            alertaImagenNuevoTicket('Límite de imágenes', 'Solo puedes subir un máximo de 3 imágenes por requerimiento.', 'warning');
                             input.value = ""; // Limpia la selección
+                            return;
+                        }
+                        const mimesPermitidos = ['image/jpeg', 'image/png', 'image/webp'];
+                        const extPermitidas = /\.(jpe?g|png|webp)$/i;
+                        const maxBytes = 5 * 1024 * 1024;
+                        for (const file of files) {
+                            const mimeOk = file.type ? mimesPermitidos.includes(file.type.toLowerCase()) : true;
+                            const extOk = extPermitidas.test(file.name || '');
+                            if (!mimeOk || !extOk) {
+                                alertaImagenNuevoTicket('Formato no permitido', 'El archivo "' + file.name + '" no es válido. Solo se aceptan imágenes PNG, JPG o WebP.', 'error');
+                                input.value = "";
+                                return;
+                            }
+                            if (file.size > maxBytes) {
+                                alertaImagenNuevoTicket('Imagen demasiado pesada', 'La imagen "' + file.name + '" supera el límite de 5 MB.', 'warning');
+                                input.value = "";
+                                return;
+                            }
                         }
                     }
                 </script>

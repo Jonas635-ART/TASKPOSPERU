@@ -4,6 +4,59 @@ document.addEventListener('DOMContentLoaded', () => {
     const formRequerimiento = document.getElementById('formRequerimiento');
     const alertaReq = document.getElementById('alertaReq');
     const btnReq = document.getElementById('btnReq');
+    const inputEvidenciasCliente = document.getElementById('inputEvidenciasCliente');
+
+    if (inputEvidenciasCliente) {
+        const MIMES_PERMITIDOS = ['image/jpeg', 'image/png', 'image/webp'];
+        const EXT_PERMITIDAS = /\.(jpe?g|png|webp)$/i;
+        const MAX_BYTES = 5 * 1024 * 1024;
+
+        function alertaArchivo(titulo, texto, icono = 'warning') {
+            if (typeof Swal === 'undefined') {
+                alert(texto);
+                return;
+            }
+            Swal.fire({
+                title: titulo,
+                text: texto,
+                icon: icono,
+                width: '24rem',
+                confirmButtonText: 'Entendido',
+                buttonsStyling: false,
+                heightAuto: false,
+                customClass: {
+                    popup: 'rounded-2xl shadow-2xl border border-slate-100 bg-white p-4',
+                    title: 'text-lg font-black text-slate-800 mt-2',
+                    htmlContainer: 'text-sm text-slate-500 mt-2',
+                    actions: 'mt-5 w-full flex justify-center',
+                    confirmButton: 'bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-bold px-5 py-2.5 transition-colors shadow-sm'
+                }
+            });
+        }
+
+        inputEvidenciasCliente.addEventListener('change', () => {
+            const files = Array.from(inputEvidenciasCliente.files || []);
+            if (files.length > 3) {
+                alertaArchivo('Límite de imágenes', 'Solo puedes subir un máximo de 3 imágenes.', 'warning');
+                inputEvidenciasCliente.value = '';
+                return;
+            }
+            for (const file of files) {
+                const mimeOk = file.type ? MIMES_PERMITIDOS.includes(file.type.toLowerCase()) : true;
+                const extOk = EXT_PERMITIDAS.test(file.name || '');
+                if (!mimeOk || !extOk) {
+                    alertaArchivo('Formato no permitido', `El archivo "${file.name}" no es válido. Solo se aceptan imágenes PNG, JPG o WebP.`, 'error');
+                    inputEvidenciasCliente.value = '';
+                    return;
+                }
+                if (file.size > MAX_BYTES) {
+                    alertaArchivo('Imagen demasiado pesada', `La imagen "${file.name}" supera el límite de 5 MB.`, 'warning');
+                    inputEvidenciasCliente.value = '';
+                    return;
+                }
+            }
+        });
+    }
 
     // Se evalúa con un condicional para no interrumpir el resto de scripts de la página
     if (formRequerimiento) {

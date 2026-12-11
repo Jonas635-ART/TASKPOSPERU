@@ -2,6 +2,7 @@
 if (session_status() === PHP_SESSION_NONE) { session_start(); }
 if (!defined('APP_INIT')) { http_response_code(403); exit(); }
 $usuario = $_SESSION['usuario'] ?? null;
+$esTecnico = in_array(strtolower($usuario['rol'] ?? ''), ['admin', 'developer'], true);
 
 if (!isset($ticket) || empty($ticket)) {
     echo "<h2 style='text-align:center; padding: 50px; font-family: sans-serif;'>Error: No se cargaron los datos del ticket.</h2>";
@@ -23,7 +24,10 @@ if ($archivos_encontrados) {
     foreach ($archivos_encontrados as $ruta_absoluta) {
         $nombre_archivo = basename($ruta_absoluta);
         // Se sirve vía PHP (con verificación de acceso); uploads/ está bloqueada para acceso directo
-        $evidencias[] = ['ruta_archivo' => 'index.php?action=ver_evidencia&archivo=' . rawurlencode($nombre_archivo)];
+        $evidencias[] = [
+            'nombre_archivo' => $nombre_archivo,
+            'ruta_archivo'   => 'index.php?action=ver_evidencia&archivo=' . rawurlencode($nombre_archivo),
+        ];
     }
 }
 
@@ -67,6 +71,7 @@ $textoVolver = $etiquetasVolver[$accionVolver] ?? 'Volver';
     <title>Ticket #TK-<?= htmlspecialchars($ticket['id_requerimiento']) ?> | PosPerú</title>
     <link rel="icon" type="image/jpeg" href="view/img/logo.jpg">
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <link rel="stylesheet" href="view/css/ticket.css">
 </head>
 <body class="flex min-h-dvh lg:h-dvh lg:overflow-hidden text-slate-800 antialiased bg-[#f9fafb]">
@@ -118,33 +123,86 @@ $textoVolver = $etiquetasVolver[$accionVolver] ?? 'Volver';
                                 Entrega: <?= date('d/m/Y', strtotime($ticket['fecha_entrega'])) ?><?= $vencido ? ' (Vencido)' : ($venceHoy ? ' (Hoy)' : '') ?>
                             </span>
                             <?php endif; ?>
+                            <?php if ($esTecnico): ?>
+                            <button type="button" id="btnEditarTicket" class="ml-auto inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg transition">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
+                                Editar
+                            </button>
+                            <?php endif; ?>
                         </div>
-                        
-                        <h1 class="text-xl sm:text-2xl font-black text-slate-800 mb-3 leading-tight"><?= htmlspecialchars($ticket['titulo']) ?></h1>
-                        <div class="text-sm text-slate-600 leading-relaxed whitespace-pre-wrap"><?= htmlspecialchars($ticket['descripcion_tecnica']) ?></div>
+
+                        <div id="ticketContenidoLectura">
+                            <h1 id="ticketTituloTexto" class="text-xl sm:text-2xl font-black text-slate-800 mb-3 leading-tight"><?= htmlspecialchars($ticket['titulo']) ?></h1>
+                            <div id="ticketDescripcionTexto" class="text-sm text-slate-600 leading-relaxed whitespace-pre-wrap"><?= htmlspecialchars($ticket['descripcion_tecnica']) ?></div>
+                        </div>
+
+                        <?php if ($esTecnico): ?>
+                        <div id="formEditarTicket" data-ticket="<?= $idTicketActual ?>" class="hidden space-y-3 mt-2">
+                            <div>
+                                <label for="inputEditarTitulo" class="block text-[10px] font-bold text-slate-400 uppercase mb-1">Título del Ticket</label>
+                                <input type="text" id="inputEditarTitulo" value="<?= htmlspecialchars($ticket['titulo']) ?>" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm font-bold text-slate-800 outline-none focus:border-indigo-500">
+                            </div>
+                            <div>
+                                <label for="inputEditarDescripcion" class="block text-[10px] font-bold text-slate-400 uppercase mb-1">Descripción Técnica</label>
+                                <textarea id="inputEditarDescripcion" rows="5" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 outline-none focus:border-indigo-500 resize-y"><?= htmlspecialchars($ticket['descripcion_tecnica']) ?></textarea>
+                            </div>
+                            <p id="errorEditarTicket" class="hidden text-xs text-rose-600 font-semibold"></p>
+                            <div class="flex items-center justify-end gap-2">
+                                <button type="button" id="btnCancelarEditarTicket" class="px-3 py-1.5 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition">Cancelar</button>
+                                <button type="button" id="btnGuardarEditarTicket" class="px-3.5 py-1.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition">Guardar cambios</button>
+                            </div>
+                        </div>
+                        <?php endif; ?>
                     </div>
 
                     <!-- Evidencias Adjuntas -->
-                    <?php if (!empty($evidencias)): ?>
+                    <?php if (!empty($evidencias) || $esTecnico): ?>
                     <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-                        <h2 class="text-base font-bold text-slate-800 flex items-center gap-2 mb-4 border-b border-slate-100 pb-3">
-                            <svg class="w-5 h-5 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
-                            Evidencias Adjuntas
-                        </h2>
-                        
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-4 border-b border-slate-100 pb-3">
+                            <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                                <svg class="w-5 h-5 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                                Evidencias Adjuntas
+                                <?php if ($esTecnico): ?>
+                                    <span class="text-xs font-semibold text-slate-400">(<?= count($evidencias) ?>/3)</span>
+                                <?php endif; ?>
+                            </h2>
+                            <?php if ($esTecnico): ?>
+                                <div class="flex items-center gap-2">
+                                    <input type="file" id="inputAgregarEvidencia" data-ticket="<?= $idTicketActual ?>" data-existentes="<?= count($evidencias) ?>" accept="image/jpeg, image/png, image/webp" multiple class="hidden">
+                                    <input type="file" id="inputReemplazarEvidencia" accept="image/jpeg, image/png, image/webp" class="hidden">
+                                    <button type="button" id="btnAgregarEvidencia" <?= count($evidencias) >= 3 ? 'disabled' : '' ?> class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg transition <?= count($evidencias) >= 3 ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : 'bg-indigo-600 hover:bg-indigo-700 text-white' ?>">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                                        Agregar imagen
+                                    </button>
+                                </div>
+                            <?php endif; ?>
+                        </div>
+
+                        <?php if (empty($evidencias)): ?>
+                            <p class="text-xs text-slate-500 italic">No hay evidencias adjuntas. Puedes subir hasta 3 imágenes (JPG, PNG o WebP, máx. 5 MB c/u).</p>
+                        <?php else: ?>
                         <div class="grid grid-cols-2 md:grid-cols-3 gap-4">
                             <?php foreach ($evidencias as $evidencia): ?>
-                                <a href="<?= htmlspecialchars($evidencia['ruta_archivo']) ?>" target="_blank" class="block group relative rounded-lg overflow-hidden border border-slate-200 hover:border-indigo-400 transition-colors shadow-sm">
-                                    <img src="<?= htmlspecialchars($evidencia['ruta_archivo']) ?>" alt="Evidencia del ticket" class="w-full h-32 object-cover transition-transform duration-300 group-hover:scale-105">
-                                    <div class="absolute inset-0 bg-slate-900/0 group-hover:bg-slate-900/30 transition-colors flex items-center justify-center">
-                                        <span class="bg-slate-900/80 text-white text-xs font-bold px-3 py-1.5 rounded opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1.5">
-                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM10 7v3m0 0v3m0-3h3m-3 0H7"></path></svg>
-                                            Ver original
-                                        </span>
+                                <div class="rounded-lg overflow-hidden border border-slate-200 shadow-sm bg-white flex flex-col">
+                                    <a href="<?= htmlspecialchars($evidencia['ruta_archivo']) ?>" target="_blank" class="block group relative flex-1 overflow-hidden">
+                                        <img src="<?= htmlspecialchars($evidencia['ruta_archivo']) ?>" alt="Evidencia del ticket" class="w-full h-32 object-cover transition-transform duration-300 group-hover:scale-105">
+                                        <div class="absolute inset-0 bg-slate-900/0 group-hover:bg-slate-900/30 transition-colors flex items-center justify-center">
+                                            <span class="bg-slate-900/80 text-white text-xs font-bold px-3 py-1.5 rounded opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1.5">
+                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM10 7v3m0 0v3m0-3h3m-3 0H7"></path></svg>
+                                                Ver original
+                                            </span>
+                                        </div>
+                                    </a>
+                                    <?php if ($esTecnico): ?>
+                                    <div class="border-t border-slate-100 bg-slate-50 px-2.5 py-1.5 flex items-center justify-between gap-2">
+                                        <button type="button" data-ticket="<?= $idTicketActual ?>" data-archivo="<?= htmlspecialchars($evidencia['nombre_archivo']) ?>" class="btn-cambiar-evidencia text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 transition">Cambiar</button>
+                                        <button type="button" data-ticket="<?= $idTicketActual ?>" data-archivo="<?= htmlspecialchars($evidencia['nombre_archivo']) ?>" class="btn-eliminar-evidencia text-[11px] font-semibold text-rose-600 hover:text-rose-800 transition">Borrar</button>
                                     </div>
-                                </a>
+                                    <?php endif; ?>
+                                </div>
                             <?php endforeach; ?>
                         </div>
+                        <?php endif; ?>
                     </div>
                     <?php endif; ?>
 
@@ -160,23 +218,40 @@ $textoVolver = $etiquetasVolver[$accionVolver] ?? 'Volver';
                                 <p class="text-xs text-slate-500 italic">No hay subtareas registradas.</p>
                             <?php else: ?>
                                 <?php foreach ($subtareas as $sub): ?>
-                                <div class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 p-2.5 hover:bg-slate-50 rounded-lg border border-transparent hover:border-slate-100 group">
+                                <div data-subtarea-row="<?= (int)$sub['id_subtarea'] ?>" class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 p-2.5 hover:bg-slate-50 rounded-lg border border-transparent hover:border-slate-100 group">
                                     <div class="flex items-start gap-3 flex-1 min-w-0">
                                     <input type="checkbox" data-id="<?= $sub['id_subtarea'] ?>" <?= $sub['estado'] === 'terminado' ? 'checked' : '' ?> class="subtarea-check mt-1 w-4 h-4 text-indigo-600 rounded border-slate-300 cursor-pointer">
-                                    <div class="flex-1">
-                                        <label class="text-sm font-medium text-slate-700 <?= $sub['estado'] === 'terminado' ? 'line-through text-slate-400' : '' ?>"><?= htmlspecialchars($sub['descripcion']) ?></label>
+                                    <div class="flex-1 min-w-0">
+                                        <label class="subtarea-label text-sm font-medium text-slate-700 <?= $sub['estado'] === 'terminado' ? 'line-through text-slate-400' : '' ?>"><?= htmlspecialchars($sub['descripcion']) ?></label>
+                                        <?php if ($esTecnico): ?>
+                                        <div class="subtarea-edit-box hidden mt-1 flex-col sm:flex-row gap-1.5">
+                                            <input type="text" value="<?= htmlspecialchars($sub['descripcion']) ?>" class="subtarea-edit-input flex-1 bg-white border border-indigo-300 rounded-md px-2.5 py-1 text-xs font-medium text-slate-700 outline-none focus:border-indigo-500">
+                                            <div class="flex items-center gap-1.5 shrink-0">
+                                                <button type="button" data-subtarea="<?= (int)$sub['id_subtarea'] ?>" class="btn-guardar-subtarea px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold rounded-md transition">Guardar</button>
+                                                <button type="button" class="btn-cancelar-subtarea px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-semibold rounded-md transition">Cancelar</button>
+                                            </div>
+                                        </div>
+                                        <?php endif; ?>
                                     </div>
                                     </div>
                                     <div class="shrink-0 sm:ml-auto pl-7 sm:pl-0">
-                                        <?php if ($usuario['rol'] !== 'cliente'): ?>
-                                        <select data-subtarea="<?= (int)$sub['id_subtarea'] ?>" class="subtarea-responsable w-full sm:w-44 text-[11px] bg-white border border-slate-200 rounded-md px-2 py-1 text-slate-600 font-semibold outline-none focus:border-indigo-500 cursor-pointer">
-                                            <option value="">-- Sin responsable --</option>
-                                            <?php foreach ($tecnicos as $tec): ?>
-                                                <option value="<?= (int)$tec['id_usuario'] ?>" <?= ((int)($sub['id_responsable'] ?? 0) === (int)$tec['id_usuario']) ? 'selected' : '' ?>>
-                                                    <?= htmlspecialchars($tec['nombre']) ?>
-                                                </option>
-                                            <?php endforeach; ?>
-                                        </select>
+                                        <?php if ($esTecnico): ?>
+                                        <div class="flex items-center gap-1.5">
+                                            <select data-subtarea="<?= (int)$sub['id_subtarea'] ?>" class="subtarea-responsable w-full sm:w-44 text-[11px] bg-white border border-slate-200 rounded-md px-2 py-1 text-slate-600 font-semibold outline-none focus:border-indigo-500 cursor-pointer">
+                                                <option value="">-- Sin responsable --</option>
+                                                <?php foreach ($tecnicos as $tec): ?>
+                                                    <option value="<?= (int)$tec['id_usuario'] ?>" <?= ((int)($sub['id_responsable'] ?? 0) === (int)$tec['id_usuario']) ? 'selected' : '' ?>>
+                                                        <?= htmlspecialchars($tec['nombre']) ?>
+                                                    </option>
+                                                <?php endforeach; ?>
+                                            </select>
+                                            <button type="button" data-subtarea="<?= (int)$sub['id_subtarea'] ?>" title="Editar subtarea" class="btn-editar-subtarea p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-md transition">
+                                                <svg class="w-3.5 h-3.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
+                                            </button>
+                                            <button type="button" data-subtarea="<?= (int)$sub['id_subtarea'] ?>" title="Eliminar subtarea" class="btn-eliminar-subtarea p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition">
+                                                <svg class="w-3.5 h-3.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                            </button>
+                                        </div>
                                         <?php elseif (!empty($sub['responsable'])): ?>
                                         <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 bg-indigo-50 border border-indigo-100 px-2 py-0.5 rounded-md">
                                             <?= htmlspecialchars($sub['responsable']) ?>
@@ -332,6 +407,6 @@ $textoVolver = $etiquetasVolver[$accionVolver] ?? 'Volver';
         </div>
     </main>
 
-    <script src="view/javascript/ticket.js"></script>
+    <script src="view/javascript/ticket.js?v=<?= filemtime(__DIR__ . '/javascript/ticket.js') ?>"></script>
 </body>
 </html>

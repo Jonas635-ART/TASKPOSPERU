@@ -409,5 +409,63 @@ class Requerimiento {
         }
     }
 
+    public function actualizarContenido($id_requerimiento, $titulo, $descripcion_tecnica) {
+        try {
+            $sql = "UPDATE requerimientos
+                    SET titulo = :titulo,
+                        descripcion_tecnica = :descripcion,
+                        fecha_actualizacion = CURRENT_TIMESTAMP
+                    WHERE id_requerimiento = :id";
+            $stmt = $this->pdo->prepare($sql);
+            $stmt->bindValue(':titulo', trim((string)$titulo), PDO::PARAM_STR);
+            $stmt->bindValue(':descripcion', trim((string)$descripcion_tecnica), PDO::PARAM_STR);
+            $stmt->bindValue(':id', (int)$id_requerimiento, PDO::PARAM_INT);
+            $stmt->execute();
+            return $stmt->rowCount() > 0;
+        } catch (PDOException $e) {
+            error_log("Error en actualizarContenido: " . $e->getMessage());
+            return false;
+        }
+    }
+
+    public function actualizarDescripcionSubtarea($id_subtarea, $descripcion) {
+        try {
+            $sql = "UPDATE subtareas
+                    SET descripcion = :descripcion,
+                        fecha_actualizacion = CURRENT_TIMESTAMP
+                    WHERE id_subtarea = :id";
+            $stmt = $this->pdo->prepare($sql);
+            $stmt->bindValue(':descripcion', trim((string)$descripcion), PDO::PARAM_STR);
+            $stmt->bindValue(':id', (int)$id_subtarea, PDO::PARAM_INT);
+            $stmt->execute();
+            return $stmt->rowCount() > 0;
+        } catch (PDOException $e) {
+            error_log("Error en actualizarDescripcionSubtarea: " . $e->getMessage());
+            return false;
+        }
+    }
+
+    public function eliminarSubtarea($id_subtarea) {
+        try {
+            $this->pdo->beginTransaction();
+
+            $stmtResp = $this->pdo->prepare("DELETE FROM subtareas_responsables WHERE id_subtarea = ?");
+            $stmtResp->execute([(int)$id_subtarea]);
+
+            $stmtSub = $this->pdo->prepare("DELETE FROM subtareas WHERE id_subtarea = ?");
+            $stmtSub->execute([(int)$id_subtarea]);
+
+            $eliminado = $stmtSub->rowCount() > 0;
+            $this->pdo->commit();
+            return $eliminado;
+        } catch (PDOException $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            error_log("Error en eliminarSubtarea: " . $e->getMessage());
+            return false;
+        }
+    }
+
 }
 ?>

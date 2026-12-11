@@ -721,4 +721,295 @@ class RequerimientoController {
         header("Location: index.php?action=dashboard");
         exit();
     }
+
+    // ==========================================================
+    // Edición posterior de ticket, subtareas y evidencias (solo técnicos)
+    // ==========================================================
+
+    private function listarArchivosEvidencia(int $id_req): array {
+        $archivos = glob(self::dirUploads() . "tk_{$id_req}_*.*") ?: [];
+        $validos = [];
+        foreach ($archivos as $ruta) {
+            if (!is_file($ruta)) { continue; }
+            $nombre = basename($ruta);
+            if (preg_match(self::EVIDENCIA_PATRON, $nombre, $m) && (int)$m[1] === $id_req) {
+                $validos[] = $nombre;
+            }
+        }
+        return $validos;
+    }
+
+    private function generarNombreEvidencia(int $id_req, string $ext): string {
+        $dir = self::dirUploads();
+        $ts = time();
+        $i = 0;
+        do {
+            $nombre = "tk_{$id_req}_{$ts}_{$i}.{$ext}";
+            $i++;
+        } while (file_exists($dir . $nombre));
+        return $nombre;
+    }
+
+    private function validarArchivoEvidencia(array $archivo): array {
+        $error = $archivo['error'] ?? UPLOAD_ERR_NO_FILE;
+        if ($error === UPLOAD_ERR_INI_SIZE || $error === UPLOAD_ERR_FORM_SIZE) {
+            return ['ok' => false, 'error' => 'La imagen supera el tamaño máximo permitido (5 MB).'];
+        }
+        if ($error !== UPLOAD_ERR_OK) {
+            return ['ok' => false, 'error' => 'Error al subir la imagen.'];
+        }
+        if (($archivo['size'] ?? 0) > self::EVIDENCIA_MAX_BYTES) {
+            return ['ok' => false, 'error' => 'La imagen supera el límite de 5 MB.'];
+        }
+        $tmp = $archivo['tmp_name'] ?? '';
+        if ($tmp === '' || !is_uploaded_file($tmp)) {
+            return ['ok' => false, 'error' => 'Archivo de carga no válido.'];
+        }
+        $mime = (new finfo(FILEINFO_MIME_TYPE))->file($tmp);
+        if (!isset(self::EVIDENCIA_MIMES[$mime])) {
+            return ['ok' => false, 'error' => 'Formato no permitido. Solo se aceptan imágenes JPG, PNG o WebP.'];
+        }
+        return ['ok' => true, 'ext' => self::EVIDENCIA_MIMES[$mime]];
+    }
+
+    public function editarTicket() {
+        header('Content-Type: application/json');
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            $this->errorJson(405, 'Método no permitido.');
+        }
+
+        $id_req      = (int)($_POST['id_requerimiento'] ?? 0);
+        $titulo      = trim((string)($_POST['titulo'] ?? ''));
+        $descripcion = trim((string)($_POST['descripcion_tecnica'] ?? ''));
+
+        if ($id_req <= 0) {
+            $this->errorJson(400, 'Falta el ID del ticket.');
+        }
+        if ($titulo === '' || $descripcion === '') {
+            $this->errorJson(422, 'El título y la descripción no pueden estar vacíos.');
+        }
+
+        $reqModel = new Requerimiento();
+        if (!$reqModel->actualizarContenido($id_req, $titulo, $descripcion)) {
+            $this->errorJson(404, 'No se pudo actualizar el ticket.');
+        }
+
+        echo json_encode([
+            'success'             => true,
+            'titulo'              => $titulo,
+            'descripcion_tecnica' => $descripcion,
+        ]);
+        exit();
+    }
+
+    public function editarSubtarea() {
+        header('Content-Type: application/json');
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            $this->errorJson(405, 'Método no permitido.');
+        }
+
+        $id_sub = (int)($_POST['id_subtarea'] ?? 0);
+        $desc   = trim((string)($_POST['descripcion'] ?? ''));
+
+        if ($id_sub <= 0) {
+            $this->errorJson(400, 'Falta el ID de la subtarea.');
+        }
+        if ($desc === '') {
+            $this->errorJson(422, 'La descripción de la subtarea no puede estar vacía.');
+        }
+
+        $reqModel = new Requerimiento();
+        if (!$reqModel->actualizarDescripcionSubtarea($id_sub, $desc)) {
+            $this->errorJson(404, 'No se pudo actualizar la subtarea.');
+        }
+
+        echo json_encode(['success' => true, 'descripcion' => $desc]);
+        exit();
+    }
+
+    public function eliminarSubtarea() {
+        header('Content-Type: application/json');
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            $this->errorJson(405, 'Método no permitido.');
+        }
+
+        $id_sub = (int)($_POST['id_subtarea'] ?? 0);
+        if ($id_sub <= 0) {
+            $this->errorJson(400, 'Falta el ID de la subtarea.');
+        }
+
+        $reqModel = new Requerimiento();
+        if (!$reqModel->eliminarSubtarea($id_sub)) {
+            $this->errorJson(404, 'No se pudo eliminar la subtarea.');
+        }
+
+        echo json_encode(['success' => true]);
+        exit();
+    }
+
+    public function agregarEvidencia() {
+        header('Content-Type: application/json');
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            $this->errorJson(405, 'Método no permitido.');
+        }
+
+        $id_req = (int)($_POST['id_requerimiento'] ?? 0);
+        if ($id_req <= 0) {
+            $this->errorJson(400, 'Falta el ID del ticket.');
+        }
+
+        $reqModel = new Requerimiento();
+        if (!$reqModel->obtenerDetalle($id_req)) {
+            $this->errorJson(404, 'El ticket no existe.');
+        }
+
+        if (empty($_FILES['evidencias']) || empty($_FILES['evidencias']['name'])) {
+            $this->errorJson(400, 'No se recibió ninguna imagen.');
+        }
+
+        $archivos = [];
+        if (is_array($_FILES['evidencias']['name'])) {
+            $count = count($_FILES['evidencias']['name']);
+            for ($i = 0; $i < $count; $i++) {
+                if (($_FILES['evidencias']['name'][$i] ?? '') === '' && ($_FILES['evidencias']['error'][$i] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+                    continue;
+                }
+                $archivos[] = [
+                    'name'     => $_FILES['evidencias']['name'][$i],
+                    'tmp_name' => $_FILES['evidencias']['tmp_name'][$i] ?? '',
+                    'error'    => $_FILES['evidencias']['error'][$i] ?? UPLOAD_ERR_NO_FILE,
+                    'size'     => $_FILES['evidencias']['size'][$i] ?? 0,
+                ];
+            }
+        } else {
+            $archivos[] = $_FILES['evidencias'];
+        }
+
+        if (empty($archivos)) {
+            $this->errorJson(400, 'No se recibió ninguna imagen.');
+        }
+
+        $existentes  = $this->listarArchivosEvidencia($id_req);
+        $disponibles = self::EVIDENCIA_MAX_ARCHIVOS - count($existentes);
+        if ($disponibles <= 0) {
+            $this->errorJson(422, 'Este ticket ya tiene el máximo de 3 imágenes. Elimina o cambia una existente.');
+        }
+
+        $upload_dir = self::dirUploads();
+        if (!is_dir($upload_dir)) {
+            mkdir($upload_dir, 0755, true);
+        }
+
+        $guardadas = [];
+        $errores   = [];
+
+        foreach ($archivos as $archivo) {
+            $nombreOrig = (string)($archivo['name'] ?? 'imagen');
+            if (count($guardadas) >= $disponibles) {
+                $errores[] = "Se omitió «{$nombreOrig}» por exceder el máximo de " . self::EVIDENCIA_MAX_ARCHIVOS . " imágenes.";
+                continue;
+            }
+
+            $val = $this->validarArchivoEvidencia($archivo);
+            if (!$val['ok']) {
+                $errores[] = "{$nombreOrig}: {$val['error']}";
+                continue;
+            }
+
+            $nombreArchivo = $this->generarNombreEvidencia($id_req, $val['ext']);
+            if (move_uploaded_file($archivo['tmp_name'], $upload_dir . $nombreArchivo)) {
+                $guardadas[] = $nombreArchivo;
+            } else {
+                $errores[] = "{$nombreOrig}: No se pudo guardar la imagen en el servidor.";
+            }
+        }
+
+        if (empty($guardadas)) {
+            $this->errorJson(422, $errores[0] ?? 'No se pudo subir ninguna imagen válida.');
+        }
+
+        $mensaje = empty($errores)
+            ? 'Imágenes agregadas correctamente.'
+            : 'Se agregaron ' . count($guardadas) . ' imagen(es). ' . implode(' ', $errores);
+
+        echo json_encode([
+            'success'   => true,
+            'guardadas' => count($guardadas),
+            'omitidas'  => count($errores),
+            'message'   => $mensaje,
+        ]);
+        exit();
+    }
+
+    public function reemplazarEvidencia() {
+        header('Content-Type: application/json');
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            $this->errorJson(405, 'Método no permitido.');
+        }
+
+        $id_req  = (int)($_POST['id_requerimiento'] ?? 0);
+        $archivo = basename((string)($_POST['archivo'] ?? ''));
+
+        if ($id_req <= 0 || !preg_match(self::EVIDENCIA_PATRON, $archivo, $m) || (int)$m[1] !== $id_req) {
+            $this->errorJson(400, 'Referencia de evidencia no válida.');
+        }
+
+        $rutaActual = self::dirUploads() . $archivo;
+        if (!is_file($rutaActual)) {
+            $this->errorJson(404, 'La imagen a reemplazar no existe.');
+        }
+
+        if (!isset($_FILES['evidencia'])) {
+            $this->errorJson(400, 'No se recibió la nueva imagen.');
+        }
+
+        $val = $this->validarArchivoEvidencia($_FILES['evidencia']);
+        if (!$val['ok']) {
+            $this->errorJson(422, $val['error']);
+        }
+
+        $nuevoNombre = $this->generarNombreEvidencia($id_req, $val['ext']);
+        $rutaNueva   = self::dirUploads() . $nuevoNombre;
+
+        if (!move_uploaded_file($_FILES['evidencia']['tmp_name'], $rutaNueva)) {
+            $this->errorJson(500, 'No se pudo guardar la nueva imagen.');
+        }
+
+        if (is_file($rutaActual)) {
+            @unlink($rutaActual);
+        }
+
+        echo json_encode([
+            'success'      => true,
+            'archivo'      => $nuevoNombre,
+            'ruta_archivo' => 'index.php?action=ver_evidencia&archivo=' . rawurlencode($nuevoNombre),
+        ]);
+        exit();
+    }
+
+    public function eliminarEvidencia() {
+        header('Content-Type: application/json');
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            $this->errorJson(405, 'Método no permitido.');
+        }
+
+        $id_req  = (int)($_POST['id_requerimiento'] ?? 0);
+        $archivo = basename((string)($_POST['archivo'] ?? ''));
+
+        if ($id_req <= 0 || !preg_match(self::EVIDENCIA_PATRON, $archivo, $m) || (int)$m[1] !== $id_req) {
+            $this->errorJson(400, 'Referencia de evidencia no válida.');
+        }
+
+        $ruta = self::dirUploads() . $archivo;
+        if (!is_file($ruta)) {
+            $this->errorJson(404, 'La imagen no existe.');
+        }
+
+        if (!@unlink($ruta)) {
+            $this->errorJson(500, 'No se pudo eliminar la imagen del servidor.');
+        }
+
+        echo json_encode(['success' => true]);
+        exit();
+    }
 }

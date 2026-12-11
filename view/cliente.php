@@ -13,6 +13,7 @@ if (!isset($requerimientos)) $requerimientos = [];
     <title>Portal del Cliente | PosPerú PRO</title>
     <link rel="icon" type="image/jpeg" href="view/img/logo.jpg">
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <link rel="stylesheet" href="view/css/cliente.css">
 </head>
 
@@ -214,7 +215,7 @@ if (!isset($requerimientos)) $requerimientos = [];
                     <div class="pt-1">
                         <label class="block text-xs sm:text-sm font-bold text-slate-700 mb-1">Capturas de Pantalla / Evidencias <span class="text-slate-400 font-normal text-xs">(Opcional)</span></label>
                         <p class="text-[11px] text-slate-500 mb-2">Puedes subir hasta un máximo de 3 imágenes (JPG, PNG, WEBP).</p>
-                        <input type="file" name="evidencias[]" multiple accept="image/jpeg, image/png, image/webp" onchange="if(this.files.length > 3) { alert('Solo puedes subir un máximo de 3 imágenes.'); this.value = ''; }"
+                        <input type="file" name="evidencias[]" id="inputEvidenciasCliente" multiple accept="image/jpeg, image/png, image/webp"
                             class="w-full text-xs sm:text-sm text-slate-500 file:mr-3 sm:file:mr-4 file:py-1.5 sm:file:py-2 file:px-3 sm:file:px-4 file:rounded-lg file:border-0 file:text-xs sm:file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 transition cursor-pointer border border-slate-200 rounded-lg bg-white p-1">
                     </div>
 
